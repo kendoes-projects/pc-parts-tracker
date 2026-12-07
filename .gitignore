@@ -5,3 +5,6 @@ private-feeds/
 config-local.json
 *.sqlite3
 *.sqlite3-*
+
+# Dashboard credentials
+dashboard.env

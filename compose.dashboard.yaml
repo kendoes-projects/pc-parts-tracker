@@ -1,0 +1,23 @@
+services:
+  dashboard:
+    build:
+      context: .
+      dockerfile: Dockerfile.dashboard
+    restart: unless-stopped
+    ports:
+      - "${DASHBOARD_BIND:-127.0.0.1}:8765:8765"
+    env_file:
+      - dashboard.env
+    environment:
+      TRACKER_DB: /data/prices-v4.sqlite3
+      TRACKER_CONFIG: /app/config-v4.json
+    volumes:
+      - ./data:/data:ro
+      - ${PARTS_CONFIG:-./config-v4.json}:/app/config-v4.json:ro
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 128m
+    cpus: 0.25

@@ -1,0 +1,10 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>PC Parts Tracker | Dashboard</title><link rel="stylesheet" href="/style.css"><script src="/app.js" defer></script></head>
+<body><aside><div class="branding"><span class="mark">PT</span><div><strong>Parts Tracker</strong><small>LOCAL MONITOR</small></div></div><nav aria-label="Dashboard"><button data-view="overview" class="active">Overview</button><button data-view="watch">Watchlist</button><button data-view="discover">Discovery</button><button data-view="alerts">Alerts</button><button data-view="sources">Source health</button></nav><footer><span class="dot"></span> Read-only dashboard<br><small>Local storage · USD</small></footer></aside>
+<main><header><div><p class="eyebrow">HARDWARE INTELLIGENCE</p><h1 id="page-title">Overview</h1><p id="subtitle">Monitoring your hardware market.</p></div><button id="refresh">Refresh data</button></header>
+<div id="status" role="status">Loading tracker data…</div>
+<section id="metrics" class="metrics" aria-label="Summary"></section>
+<section id="filters" class="filters"><label>Search products<input id="query" type="search" placeholder="e.g. RTX 5070"></label><label>Category<select id="category"><option value="">All categories</option></select></label><label>Availability<select id="stock"><option value="">Any stock</option><option value="in_stock">In stock</option><option value="out_of_stock">Out of stock</option><option value="unknown">Unknown</option></select></label><label>Sort<select id="sort"><option value="recent">Recently checked</option><option value="low">Lowest price</option><option value="high">Highest price</option></select></label></section>
+<div id="content" aria-live="polite"></div>
+<section id="history-panel" hidden><div class="section-title"><div><p class="eyebrow">PRICE HISTORY</p><h2 id="history-name"></h2></div><button id="close-history">Close</button></div><p id="history-note"></p><div id="chart"></div><div id="history-values"></div></section>
+</main></body></html>
