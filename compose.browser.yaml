@@ -1,0 +1,9 @@
+# Optional; requires a host/container policy supporting Chromium's sandbox.
+services:
+  parts-tracker:
+    build:
+      context: .
+      dockerfile: Dockerfile.browser
+    mem_limit: 768m
+    cpus: 1.0
+    shm_size: 256m

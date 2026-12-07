@@ -1,0 +1,7 @@
+data/
+.env
+__pycache__/
+private-feeds/
+config-local.json
+*.sqlite3
+*.sqlite3-*

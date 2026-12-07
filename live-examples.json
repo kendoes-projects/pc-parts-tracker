@@ -1,0 +1,35 @@
+{
+  "interval_minutes": 60,
+  "items": [
+    {
+      "id": "gpu-store-1",
+      "name": "Exact GPU model",
+      "source": "Your authorized store",
+      "adapter": "jsonld",
+      "url": "https://example.com/replace-with-permitted-product-url",
+      "sku": "REPLACE_WITH_EXACT_SKU",
+      "target_price": 500,
+      "authorized": false,
+      "retention_days": 30
+    },
+    {
+      "id": "cpu-provider-1",
+      "name": "Exact CPU model",
+      "source": "Your licensed data provider",
+      "adapter": "json_api",
+      "url": "https://example.com/replace-with-documented-api-endpoint",
+      "product_url": "https://example.com/replace-with-product-url",
+      "token_env": "PARTS_API_TOKEN",
+      "token_header": "Authorization",
+      "token_prefix": "Bearer ",
+      "fields": {
+        "price": "data.price",
+        "currency": "data.currency",
+        "availability": "data.inStock"
+      },
+      "target_price": 270,
+      "authorized": false,
+      "retention_days": 30
+    }
+  ]
+}

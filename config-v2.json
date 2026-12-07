@@ -1,0 +1,326 @@
+{
+  "watch_minutes": 30,
+  "discovery_minutes": 360,
+  "sources": [
+    {
+      "id": "demo-a",
+      "type": "demo_csv",
+      "enabled": true,
+      "path": "demo/catalog-a.csv",
+      "retention_hours": 8760
+    },
+    {
+      "id": "demo-b",
+      "type": "demo_csv",
+      "enabled": true,
+      "path": "demo/catalog-b.csv",
+      "retention_hours": 8760
+    },
+    {
+      "id": "amazon-keepa",
+      "type": "keepa",
+      "key_env": "KEEPA_API_KEY",
+      "enabled": false,
+      "authorized": false,
+      "history_authorized": false,
+      "retention_hours": 24
+    },
+    {
+      "id": "ebay",
+      "type": "ebay",
+      "client_id_env": "EBAY_CLIENT_ID",
+      "client_secret_env": "EBAY_CLIENT_SECRET",
+      "enabled": false,
+      "authorized": false,
+      "history_authorized": false,
+      "retention_hours": 24
+    },
+    {
+      "id": "best-buy",
+      "type": "csv",
+      "path": "private-feeds/best-buy.csv",
+      "enabled": false,
+      "authorized": false,
+      "history_authorized": false,
+      "retention_hours": 24
+    },
+    {
+      "id": "newegg",
+      "type": "csv",
+      "path": "private-feeds/newegg.csv",
+      "enabled": false,
+      "authorized": false,
+      "history_authorized": false,
+      "retention_hours": 24
+    },
+    {
+      "id": "micro-center",
+      "type": "csv",
+      "path": "private-feeds/micro-center.csv",
+      "enabled": false,
+      "authorized": false,
+      "history_authorized": false,
+      "retention_hours": 24
+    },
+    {
+      "id": "bh-photo",
+      "type": "csv",
+      "path": "private-feeds/bh-photo.csv",
+      "enabled": false,
+      "authorized": false,
+      "history_authorized": false,
+      "retention_hours": 24
+    },
+    {
+      "id": "walmart",
+      "type": "csv",
+      "path": "private-feeds/walmart.csv",
+      "enabled": false,
+      "authorized": false,
+      "history_authorized": false,
+      "retention_hours": 24
+    },
+    {
+      "id": "manufacturer",
+      "type": "csv",
+      "path": "private-feeds/manufacturer.csv",
+      "enabled": false,
+      "authorized": false,
+      "history_authorized": false,
+      "retention_hours": 24
+    },
+    {
+      "id": "authorized-product-page",
+      "type": "jsonld",
+      "enabled": false,
+      "authorized": false,
+      "history_authorized": false,
+      "retention_hours": 24
+    },
+    {
+      "id": "authorized-product-api",
+      "type": "json_api",
+      "fields": {
+        "price": "data.price",
+        "currency": "data.currency",
+        "availability": "data.inStock"
+      },
+      "enabled": false,
+      "authorized": false,
+      "history_authorized": false,
+      "retention_hours": 24
+    }
+  ],
+  "watches": [
+    {
+      "id": "demo-gpu-a",
+      "name": "RTX 5070 demo A",
+      "source": "demo-a",
+      "product_id": "a-GPU",
+      "category": "GPUs",
+      "condition": "new",
+      "target_price": 500
+    },
+    {
+      "id": "demo-gpu-b",
+      "name": "RTX 5070 demo B",
+      "source": "demo-b",
+      "product_id": "b-GPU",
+      "category": "GPUs",
+      "condition": "new",
+      "target_price": 500
+    },
+    {
+      "id": "demo-cpu",
+      "name": "Ryzen 7 9700X demo A",
+      "source": "demo-a",
+      "product_id": "a-CPU",
+      "category": "CPUs",
+      "condition": "new",
+      "target_price": 270
+    }
+  ],
+  "queries": [
+    {
+      "id": "discover-gpu",
+      "category": "GPUs",
+      "terms": [
+        "graphics card"
+      ],
+      "conditions": [
+        "new",
+        "used",
+        "refurbished",
+        "open_box"
+      ],
+      "max_price": null,
+      "limit": 20,
+      "exclude_terms": [
+        "for parts",
+        "broken",
+        "repair",
+        "replacement fan"
+      ]
+    },
+    {
+      "id": "discover-cpu",
+      "category": "CPUs",
+      "terms": [
+        "processor"
+      ],
+      "conditions": [
+        "new",
+        "used",
+        "refurbished",
+        "open_box"
+      ],
+      "max_price": null,
+      "limit": 20,
+      "exclude_terms": [
+        "for parts",
+        "broken",
+        "repair"
+      ]
+    },
+    {
+      "id": "discover-ram",
+      "category": "RAM",
+      "terms": [
+        "ddr5 memory"
+      ],
+      "conditions": [
+        "new",
+        "used",
+        "refurbished",
+        "open_box"
+      ],
+      "max_price": null,
+      "limit": 20,
+      "exclude_terms": [
+        "for parts",
+        "broken",
+        "repair"
+      ]
+    },
+    {
+      "id": "discover-ssd",
+      "category": "Storage",
+      "terms": [
+        "nvme ssd"
+      ],
+      "conditions": [
+        "new",
+        "used",
+        "refurbished",
+        "open_box"
+      ],
+      "max_price": null,
+      "limit": 20,
+      "exclude_terms": [
+        "for parts",
+        "broken",
+        "repair"
+      ]
+    },
+    {
+      "id": "discover-mb",
+      "category": "Motherboards",
+      "terms": [
+        "motherboard"
+      ],
+      "conditions": [
+        "new",
+        "used",
+        "refurbished",
+        "open_box"
+      ],
+      "max_price": null,
+      "limit": 20,
+      "exclude_terms": [
+        "for parts",
+        "broken",
+        "repair"
+      ]
+    },
+    {
+      "id": "discover-cool",
+      "category": "Cooling",
+      "terms": [
+        "cpu cooler"
+      ],
+      "conditions": [
+        "new",
+        "used",
+        "refurbished",
+        "open_box"
+      ],
+      "max_price": null,
+      "limit": 20,
+      "exclude_terms": [
+        "for parts",
+        "broken",
+        "repair"
+      ]
+    },
+    {
+      "id": "discover-server",
+      "category": "Server hardware",
+      "terms": [
+        "server hardware"
+      ],
+      "conditions": [
+        "new",
+        "used",
+        "refurbished",
+        "open_box"
+      ],
+      "max_price": null,
+      "limit": 20,
+      "exclude_terms": [
+        "for parts",
+        "broken",
+        "repair"
+      ]
+    },
+    {
+      "id": "discover-psu",
+      "category": "Power supplies",
+      "terms": [
+        "power supply"
+      ],
+      "conditions": [
+        "new",
+        "used",
+        "refurbished",
+        "open_box"
+      ],
+      "max_price": null,
+      "limit": 20,
+      "exclude_terms": [
+        "for parts",
+        "broken",
+        "repair"
+      ]
+    },
+    {
+      "id": "discover-case",
+      "category": "Computer cases",
+      "terms": [
+        "computer case"
+      ],
+      "conditions": [
+        "new",
+        "used",
+        "refurbished",
+        "open_box"
+      ],
+      "max_price": null,
+      "limit": 20,
+      "exclude_terms": [
+        "for parts",
+        "broken",
+        "repair"
+      ]
+    }
+  ]
+}

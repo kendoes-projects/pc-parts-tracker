@@ -1,0 +1,12 @@
+services:
+  parts-tracker:
+    build: .
+    restart: unless-stopped
+    volumes:
+      - ./data:/data
+      - ${PARTS_CONFIG:-./config-v4.json}:/app/config-v4.json:ro
+      - ./private-feeds:/app/private-feeds:ro
+    env_file:
+      - .env
+    mem_limit: 256m
+    cpus: 0.25

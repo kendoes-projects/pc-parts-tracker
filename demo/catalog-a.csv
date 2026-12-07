@@ -1,0 +1,10 @@
+id,title,category,condition,price,currency,availability,url,gtin,shipping_included
+a-GPU,RTX 5070 graphics card,GPUs,new,549.99,USD,in_stock,,00000000000017,false
+a-CPU,Ryzen 7 9700X processor,CPUs,new,289.99,USD,out_of_stock,,00000000000024,false
+a-RAM,32GB DDR5 memory kit,RAM,new,89.99,USD,in_stock,,00000000000031,false
+a-SSD,2TB NVMe SSD,Storage,new,119.99,USD,in_stock,,00000000000048,false
+a-MB,B650 motherboard,Motherboards,new,169.99,USD,in_stock,,00000000000055,false
+a-COOL,CPU cooler tower,Cooling,new,49.99,USD,in_stock,,00000000000062,false
+a-SERVER,Server hardware ECC DIMM,Server hardware,new,79.99,USD,in_stock,,00000000000079,false
+a-PSU,850W modular power supply,Power supplies,new,109.99,USD,in_stock,,00000000000086,false
+a-CASE,ATX computer case,Computer cases,new,79.99,USD,in_stock,,00000000000093,false
