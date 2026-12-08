@@ -4,7 +4,7 @@ ENV PLAYWRIGHT_BROWSERS_PATH=/opt/playwright
 COPY requirements.txt requirements-browser.txt ./
 RUN pip install --no-cache-dir -r requirements.txt -r requirements-browser.txt && python -m playwright install --with-deps chromium
 RUN useradd --create-home --uid 10001 tracker && mkdir -p /data && chown tracker:tracker /data
-COPY tracker.py parts_v4.py hybrid_html.py adaptive_browser.py config-v4.json ./
+COPY tracker.py local_settings.py parts_v4.py hybrid_html.py adaptive_browser.py config-v4.json ./
 COPY demo/ demo/
 USER tracker
 CMD ["python","parts_v4.py","--data","/data","watch"]

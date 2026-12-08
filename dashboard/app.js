@@ -8,7 +8,7 @@ const label=s=>String(s||"unknown").replaceAll("_"," ");
 const key=o=>JSON.stringify([o.source,o.product_id,o.condition||"new"]);
 const stale=o=>!o.observed_at||Date.now()-Date.parse(o.observed_at)>86400000;
 const safeLink=url=>{try{const u=new URL(url);return u.protocol==="https:"&&!u.username&&!u.password?u.href:null}catch{return null}};
-const labels={overview:"Overview",watch:"Watchlist",discover:"Discovery",alerts:"Alerts",sources:"Source health"};
+const labels={overview:"Overview",watch:"Watchlist",discover:"Discovery",alerts:"Alerts",sources:"Source health",settings:"Integrations & settings"};
 function metric(name,value){const e=el("div",undefined,"metric");e.append(el("small",name),el("strong",String(value)));return e}
 function statusTag(o){const s=stale(o)?"stale":o.stock;return el("span",label(s),"tag "+(s==="in_stock"?"good":s==="out_of_stock"?"bad":"warn"))}
 function product(o,watch){const e=el("article",undefined,"product"),top=el("div");top.append(statusTag(o));e.append(top,el("h3",watch?.name||o.title||"Awaiting first scan"),el("div",[o.source,label(o.condition),o.category].filter(Boolean).join(" · "),"meta"),el("div",money(o.cents),"price"));
@@ -22,14 +22,14 @@ function filtered(items){const q=$("query").value.trim().toLowerCase(),cat=$("ca
  const out=items.filter(o=>(!q||[o.title,o.source,o.category,o.product_id].some(x=>String(x||"").toLowerCase().includes(q)))&&(!cat||cat===o.category)&&(!stock||stock===o.stock));
  if(sort!=="recent")out.sort((a,b)=>a.cents==null?b.cents==null?0:1:b.cents==null?-1:sort==="low"?a.cents-b.cents:b.cents-a.cents);else out.sort((a,b)=>String(b.checked_at||"").localeCompare(String(a.checked_at||"")));return out}
 function cards(root,title,items,limit){root.append(el("h2",title));if(!items.length)return empty(root,"No matching listings.");const grid=el("div",undefined,"grid");items.slice(0,limit).forEach(o=>grid.append(product(o,o.watch)));root.append(grid);if(items.length>limit)root.append(el("p","Showing "+limit+" of "+items.length+" matching records. Narrow filters to see others."))}
-function render(){if(!data)return;$("page-title").textContent=labels[view];$("subtitle").textContent={overview:"Monitor prices and availability across your configured sources.",watch:"Follow specific hardware and target prices.",discover:"Explore products discovered by scheduled category scans.",alerts:"Review recorded price and availability events.",sources:"See configured adapters and recorded extraction outcomes."}[view];
+function render(){if(!data)return;$("page-title").textContent=labels[view];$("subtitle").textContent={overview:"Monitor prices and availability across your configured sources.",watch:"Follow specific hardware and target prices.",discover:"Explore products discovered by scheduled category scans.",alerts:"Review recorded price and availability events.",sources:"See configured adapters and recorded extraction outcomes.",settings:"Manage live sources, watchlists and scanning."}[view];
  $("metrics").replaceChildren(metric("Tracked watches",data.watches.length),metric("Observed offers",data.counts.offers||0),metric("In stock (last observation)",data.counts.in_stock||0),metric("Retained alerts",data.counts.alerts||0));
- $("filters").hidden=["alerts","sources"].includes(view);let root=$("content");root.replaceChildren();
+ $("filters").hidden=["alerts","sources","settings"].includes(view);let root=$("content");if(view==="settings"){if(root.dataset.editor!=="active"){root.replaceChildren();root.dataset.editor="active";openEditor(root)}return}root.dataset.editor="";root.replaceChildren();
  const map=new Map(data.offers.map(o=>[key(o),o])),states=new Map(data.watch_state.map(w=>[w.watch_id,w])),enabled=new Map(data.sources.map(s=>[s.id,s.enabled]));
  const watches=data.watches.map(w=>{const o=map.get(key(w))||{source:w.source,product_id:w.product_id,condition:w.condition||"new",category:w.category,title:w.name,stock:"unknown"};return {...o,watch:{...w,checkStatus:enabled.get(w.source)?states.get(w.id)?.status||"not checked":"source disabled"},title:w.name,category:w.category}});
  const discovery=data.offers.filter(o=>o.discovered);
  if(view==="overview"){cards(root,"Your watchlist",filtered(watches),8);cards(root,"Discovery candidates",filtered(discovery),12)}
- if(view==="watch")cards(root,"Tracked products",filtered(watches),100);
+ if(view==="watch"){const b=el("button","Manage watchlist");b.addEventListener("click",()=>document.querySelector('nav button[data-view="settings"]').click());root.append(b);cards(root,"Tracked products",filtered(watches),100)}
  if(view==="discover")cards(root,"Discovery candidates",filtered(discovery),100);
  if(view==="alerts"){root.append(el("h2","Latest events"));if(data.alerts.length)root.append(table(["Time","Source","Watch / query","Event"],data.alerts.map(a=>[date(a.checked_at),a.source,a.watch_id,a.message])));else empty(root,"No recorded alerts yet.")}
  if(view==="sources"){root.append(el("h2","Configured sources"),table(["Source","Adapter","Enabled"],data.sources.map(s=>[s.id,s.type,s.enabled?"Yes":"No"])),el("h2","Adaptive collection statistics"));if(data.methods.length)root.append(table(["Source","Scope","Method","Outcome","Attempts","Avg ms"],data.methods.map(m=>[m.source,m.scope,m.method,m.outcome,m.attempts,m.avg_ms])));else empty(root,"No method observations yet.")}

@@ -1,3 +1,5 @@
+For the editable dashboard in the single-container Unraid edition, see [UNRAID.md](UNRAID.md). The separate Compose dashboard described below remains read-only.
+
 # Browser dashboard for PC Parts Tracker v4
 
 An optional read-only dashboard service, separate from the existing scraper.

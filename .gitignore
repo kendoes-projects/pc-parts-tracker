@@ -8,3 +8,8 @@ config-local.json
 
 # Dashboard credentials
 dashboard.env
+
+private-unraid/
+retailer-credentials.json
+scan-request.json
+scan-status.json

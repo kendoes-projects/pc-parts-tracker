@@ -4,6 +4,7 @@ import hmac
 import json
 import os
 import sqlite3
+import secrets
 from contextlib import closing
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -14,6 +15,7 @@ DB = Path(os.getenv("TRACKER_DB", "/data/prices-v4.sqlite3"))
 CONFIG = Path(os.getenv("TRACKER_CONFIG", "/app/config-v4.json"))
 STATIC = {"/": ("index.html", "text/html; charset=utf-8"),
           "/app.js": ("app.js", "text/javascript; charset=utf-8"),
+          "/editor.js": ("editor.js", "text/javascript; charset=utf-8"),
           "/style.css": ("style.css", "text/css; charset=utf-8")}
 
 
@@ -117,6 +119,9 @@ class Handler(BaseHTTPRequestHandler):
                 self.respond(200, (ROOT / name).read_bytes(), kind)
             elif url.path == "/api/overview":
                 self.json(200, overview())
+            elif url.path == "/api/settings" and getattr(self.server,"editable",False):
+                from dashboard import editor
+                self.json(200, dict(editor.get_settings(CONFIG), csrf=self.server.csrf))
             elif url.path == "/api/history":
                 self.json(200, history(url.query))
             else:
@@ -127,7 +132,33 @@ class Handler(BaseHTTPRequestHandler):
             self.json(503, {"error": "Tracker data temporarily unavailable; refresh after a scan"})
 
     def do_POST(self):
-        self.json(405, {"error": "Read-only dashboard"})
+        if not getattr(self.server,"editable",False):
+            self.json(405,{"error":"Read-only dashboard"}); return
+        if not self.authorized():
+            self.json(401,{"error":"Authentication required"}); return
+        origin=self.headers.get("Origin","")
+        if not origin or urlsplit(origin).netloc!=self.headers.get("Host") or urlsplit(origin).scheme not in ("http","https") or not hmac.compare_digest(self.headers.get("X-Tracker-CSRF", ""),self.server.csrf):
+            self.json(403,{"error":"Same-origin request and session token required"}); return
+        try:
+            if self.headers.get_content_type()!="application/json": raise ValueError("JSON required")
+            n=int(self.headers.get("Content-Length",0))
+            if not 0<n<=512*1024: raise ValueError("Invalid request size")
+            payload=json.loads(self.rfile.read(n))
+            from dashboard import editor
+            import local_settings
+            if self.path=="/api/settings": result=editor.save(CONFIG,payload)
+            elif self.path=="/api/credentials": result=editor.save_credentials(CONFIG,payload)
+            elif self.path=="/api/scan":
+                with editor.LOCK: result={"requested_at":local_settings.request_scan(CONFIG.parent)}
+            else: self.json(404,{"error":"Not found"}); return
+            self.json(200,result)
+        except Exception as exc:
+            # Avoid echoing credentials, URLs or arbitrary provider errors.
+            import tracker
+            if isinstance(exc,tracker.TrackerError): message="Configuration validation failed. Check fields and authorization flags."
+            elif isinstance(exc,ValueError) and not isinstance(exc,json.JSONDecodeError): message=str(exc) if self.path!="/api/credentials" else "Invalid credentials request."
+            else: message="Invalid or unavailable settings; no change requested."
+            self.json(400,{"error":message[:300]})
 
 
 def configured_port():
@@ -146,6 +177,8 @@ def main():
         raise SystemExit("Set DASHBOARD_PASSWORD to a unique password of at least 16 characters")
     with ThreadingHTTPServer(("0.0.0.0", configured_port()), Handler) as server:
         server.password = password
+        server.editable = os.getenv("TRACKER_EDITABLE")=="1"
+        server.csrf = secrets.token_urlsafe(32)
         print("Dashboard listening on configured port", flush=True)
         server.serve_forever()
 

@@ -132,6 +132,7 @@ still needs validation on a compatible target machine. CI runs offline tests.
 ## Unraid single-container installation (no Compose)
 
 See [UNRAID.md](UNRAID.md) for the native Docker template and local registry build
-workflow. For a separate dashboard container, see [DASHBOARD.md](DASHBOARD.md).
+workflow, including the editable Integrations & settings page, local credentials,
+watchlists, discovery rules and manual scan requests. For a separate dashboard container, see [DASHBOARD.md](DASHBOARD.md).
 Deployment-specific addresses, ports, registry settings and secrets are local
 configuration only.
