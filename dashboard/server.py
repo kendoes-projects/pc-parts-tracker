@@ -130,13 +130,23 @@ class Handler(BaseHTTPRequestHandler):
         self.json(405, {"error": "Read-only dashboard"})
 
 
+def configured_port():
+    try:
+        port = int(os.environ["DASHBOARD_PORT"])
+    except (KeyError, ValueError):
+        raise SystemExit("Set DASHBOARD_PORT in your private deployment settings")
+    if not 1024 <= port <= 65535:
+        raise SystemExit("DASHBOARD_PORT must be an unprivileged TCP port")
+    return port
+
+
 def main():
     password = os.getenv("DASHBOARD_PASSWORD", "")
     if len(password) < 16:
         raise SystemExit("Set DASHBOARD_PASSWORD to a unique password of at least 16 characters")
-    with ThreadingHTTPServer(("0.0.0.0", 8765), Handler) as server:
+    with ThreadingHTTPServer(("0.0.0.0", configured_port()), Handler) as server:
         server.password = password
-        print("Dashboard listening on port 8765", flush=True)
+        print("Dashboard listening on configured port", flush=True)
         server.serve_forever()
 
 

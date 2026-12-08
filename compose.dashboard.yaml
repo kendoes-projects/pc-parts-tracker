@@ -5,10 +5,11 @@ services:
       dockerfile: Dockerfile.dashboard
     restart: unless-stopped
     ports:
-      - "${DASHBOARD_BIND:-127.0.0.1}:8765:8765"
+      - "${DASHBOARD_BIND:-127.0.0.1}:${DASHBOARD_PORT:?set private dashboard port}:${DASHBOARD_PORT:?set private dashboard port}"
     env_file:
       - dashboard.env
     environment:
+      DASHBOARD_PORT: ${DASHBOARD_PORT:?set private dashboard port}
       TRACKER_DB: /data/prices-v4.sqlite3
       TRACKER_CONFIG: /app/config-v4.json
     volumes:

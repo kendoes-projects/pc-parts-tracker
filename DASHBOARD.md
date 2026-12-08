@@ -13,7 +13,7 @@ From the tracker project directory, create the dashboard credentials file:
     nano dashboard.env
 
 Set DASHBOARD_PASSWORD to a unique password with at least 16 characters.
-The username is tracker. In the existing .env, set DASHBOARD_BIND to your
+The username is tracker. In the existing .env, set DASHBOARD_PORT to an unused, private unprivileged port and DASHBOARD_BIND to your
 specific Unraid LAN or VPN interface IP to access the dashboard remotely.
 By default the port is published only on localhost. Do not forward this port
 to the internet. Use an authenticated encrypted VPN or HTTPS reverse proxy
@@ -29,7 +29,7 @@ For the browser-enabled v4:
 
     docker compose -f compose.yaml -f compose.browser.yaml -f compose.dashboard.yaml up -d --build
 
-Open http://YOUR-UNRAID-IP:8765 on the configured private interface and sign in.
+Open http://YOUR-UNRAID-IP:YOUR-PRIVATE-PORT on the configured private interface and sign in.
 The service auto-refreshes every minute; the refresh button reads saved data,
 not a new scan. Demo sources stay fictional. Source health shows extraction
 attempts and enabled flags, not live container health. New price history comes
