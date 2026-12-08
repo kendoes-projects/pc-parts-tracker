@@ -580,6 +580,7 @@ def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--config",type=Path,default=Path("config-v4.json"))
     parser.add_argument("--data",type=Path,default=Path("data"))
+    parser.add_argument("--source-base",type=Path,help="Directory for relative fixture and private-feed paths")
     sub=parser.add_subparsers(dest="command")
     sub.add_parser("once")
     sub.add_parser("watch")
@@ -627,7 +628,7 @@ def main():
             t=time.monotonic()
             dw=t>=next_watch
             dd=t>=next_discovery
-            errors=cycle(db,cfg,args.config.resolve().parent,dw,dd)
+            errors=cycle(db,cfg,args.source_base.resolve() if args.source_base else args.config.resolve().parent,dw,dd)
             report(db,cfg,args.data,errors)
             print("Report:",args.data/"dashboard-v4.html",flush=True)
             if args.command!="watch": return 1 if errors else 0

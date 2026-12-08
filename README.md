@@ -128,3 +128,10 @@ Run `python -m unittest -v` for all regression and adaptive tests, then
 mocked rendering and HTTP, not live retailer websites. A local Chromium launch
 failed under the development host sandbox, so successful real browser execution
 still needs validation on a compatible target machine. CI runs offline tests.
+
+## Unraid single-container installation (no Compose)
+
+See [UNRAID.md](UNRAID.md) for the native Docker template and local registry build
+workflow. For a separate dashboard container, see [DASHBOARD.md](DASHBOARD.md).
+Deployment-specific addresses, ports, registry settings and secrets are local
+configuration only.
