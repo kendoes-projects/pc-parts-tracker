@@ -59,14 +59,15 @@ def main():
     try:
         tracker_env = os.environ.copy()
         tracker_env.pop("DASHBOARD_PASSWORD", None)
+        tracker_env["TRACKER_EDITABLE"]="1"
         children.append(subprocess.Popen([sys.executable, "-u", str(APP/"parts_v4.py"),
             "--config", str(cfg), "--source-base", str(APP), "--data", str(DATA), "watch"],
             env=tracker_env, cwd=APP))
         # The dashboard has no need for retailer credentials.
         dashboard_env = {k: v for k,v in os.environ.items() if k in (
             "PATH","HOME","LANG","LC_ALL","TZ","DASHBOARD_PASSWORD","DASHBOARD_PORT")}
-        dashboard_env.update(TRACKER_DB=str(DATA/"prices-v4.sqlite3"),TRACKER_CONFIG=str(cfg))
-        children.append(subprocess.Popen([sys.executable,"-u",str(APP/"dashboard"/"server.py")],
+        dashboard_env.update(TRACKER_EDITABLE="1",TRACKER_DB=str(DATA/"prices-v4.sqlite3"),TRACKER_CONFIG=str(cfg))
+        children.append(subprocess.Popen([sys.executable,"-u","-m","dashboard.server"],
             env=dashboard_env,cwd=APP))
         while not STOP:
             for p in children:

@@ -18,6 +18,7 @@ from urllib.error import HTTPError
 import tracker as core
 import hybrid_html as hh
 import adaptive_browser as adaptive
+import local_settings
 
 LOG = logging.getLogger("parts-v4")
 CATEGORIES = ("GPUs", "CPUs", "RAM", "Storage", "Motherboards", "Cooling",
@@ -476,10 +477,13 @@ def cycle(db,cfg,base,do_watch=True,do_discovery=True):
         for w in cfg["watches"]:
             s=sources[w["source"]]
             if not s.get("enabled",False): continue
+            started=time.monotonic()
             try: o=collect_watch(s,w,base,feeds)
             except Exception as exc:
                 errors.append(w["id"]+": "+(str(exc) if isinstance(exc,core.TrackerError) else type(exc).__name__))
                 o=None
+            if s["type"] not in hh.HTML_TYPES and s["type"]!="demo_csv":
+                adaptive.Memory(db,s["id"]).record("product","feed" if s["type"] in ("csv","json_feed") else "api" if s["type"] in ("keepa","ebay","json_api") else "https","success" if o is not None else "failure",started)
             process_watch(db,w,o)
         db.commit()
     if do_discovery:
@@ -488,10 +492,15 @@ def cycle(db,cfg,base,do_watch=True,do_discovery=True):
             for sid,s in sources.items():
                 if not s.get("enabled",False) or (q.get("sources") and sid not in q["sources"]): continue
                 if s["type"] in ("jsonld","json_api") or (s["type"] in hh.HTML_TYPES and not s.get("discovery")): continue
+                started=time.monotonic()
                 try: found=discover(s,q,feeds)
                 except Exception as exc:
+                    if s["type"] not in hh.HTML_TYPES and s["type"]!="demo_csv":
+                        adaptive.Memory(db,sid).record("discovery","feed" if s["type"] in ("csv","json_feed") else "api","failure",started)
                     errors.append(q["id"]+"/"+sid+": "+(str(exc) if isinstance(exc,core.TrackerError) else type(exc).__name__))
                     continue
+                if s["type"] not in hh.HTML_TYPES and s["type"]!="demo_csv":
+                    adaptive.Memory(db,sid).record("discovery","feed" if s["type"] in ("csv","json_feed") else "api","success",started)
                 db.execute("DELETE FROM discovery_hits WHERE query_id=? AND source=?",(q["id"],sid))
                 for o in found:
                     if o.key in exact_html_keys:
@@ -622,19 +631,42 @@ def main():
     validate(cfg)
     db=connect(args.data/"prices-v4.sqlite3")
     next_watch=next_discovery=0
+    original_env={k:os.getenv(k) for k in local_settings.KEYS}
+    previous_credentials=None
+    last_request=0
+    last_intervals=None
+    managed=os.getenv("TRACKER_EDITABLE")=="1"
     try:
         while True:
             cfg=json.loads(args.config.read_text(encoding="utf-8"))
+            if managed:
+                local_settings.apply_credentials(args.data,original_env)
+                current_credentials=tuple(os.getenv(k) for k in local_settings.KEYS)
+                if current_credentials!=previous_credentials:
+                    TOKEN_CACHE.clear()
+                    previous_credentials=current_credentials
             t=time.monotonic()
-            dw=t>=next_watch
-            dd=t>=next_discovery
+            intervals=(cfg.get("watch_minutes",30),cfg.get("discovery_minutes",360))
+            if last_intervals and intervals!=last_intervals:
+                next_watch=min(next_watch,t+intervals[0]*60)
+                next_discovery=min(next_discovery,t+intervals[1]*60)
+            last_intervals=intervals
+            request=local_settings.read_json(args.data/"scan-request.json",{}).get("requested_at",0) if managed else 0
+            manual=request>last_request
+            dw=t>=next_watch or manual
+            dd=t>=next_discovery or manual
+            if not (dw or dd):
+                time.sleep(min(2,max(0.1,min(next_watch,next_discovery)-t)) if managed else max(1,min(next_watch,next_discovery)-t))
+                continue
+            last_request=max(last_request,request)
+            if managed: local_settings.atomic_json(args.data/"scan-status.json",{"state":"running","started_at":iso(),"request":last_request})
             errors=cycle(db,cfg,args.source_base.resolve() if args.source_base else args.config.resolve().parent,dw,dd)
             report(db,cfg,args.data,errors)
+            if managed: local_settings.atomic_json(args.data/"scan-status.json",{"state":"complete","finished_at":iso(),"errors":len(errors),"request":last_request})
             print("Report:",args.data/"dashboard-v4.html",flush=True)
             if args.command!="watch": return 1 if errors else 0
-            if dw: next_watch=time.monotonic()+cfg.get("watch_minutes",30)*60
-            if dd: next_discovery=time.monotonic()+cfg.get("discovery_minutes",360)*60
-            time.sleep(max(1,min(next_watch,next_discovery)-time.monotonic()))
+            if dw: next_watch=time.monotonic()+intervals[0]*60
+            if dd: next_discovery=time.monotonic()+intervals[1]*60
     except KeyboardInterrupt:
         return 0
     finally:

@@ -8,7 +8,7 @@ RUN pip install --no-cache-dir -r requirements.txt && \
         pip install --no-cache-dir -r requirements-browser.txt && python -m playwright install --with-deps chromium; \
     fi
 RUN useradd --create-home --uid 10001 tracker && mkdir -p /data && chown tracker:tracker /data && ln -s /data/private-feeds /app/private-feeds
-COPY tracker.py parts_v4.py hybrid_html.py adaptive_browser.py config-v4.json entrypoint_unraid.py ./
+COPY tracker.py local_settings.py parts_v4.py hybrid_html.py adaptive_browser.py config-v4.json entrypoint_unraid.py ./
 COPY dashboard/ dashboard/
 COPY demo/ demo/
 USER tracker
