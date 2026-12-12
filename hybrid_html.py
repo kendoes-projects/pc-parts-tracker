@@ -33,6 +33,15 @@ def clean_url(url, host, relative_to=None):
     return urlunsplit(("https", host, p.path or "/", p.query, ""))
 
 
+CHALLENGE_TITLES = ("access denied", "verify you are human", "just a moment", "captcha", "request blocked", "security check", "robot check", "too many requests")
+
+
+def challenge(doc):
+    # Explicit access-block signals only; a login form is not a block.
+    title = " ".join(doc.xpath("//title/text()")).lower()
+    return any(x in title for x in CHALLENGE_TITLES) or bool(doc.xpath("//iframe[contains(@src,'captcha')] | //*[@id='captcha' or @id='challenge-form']"))
+
+
 def tree(markup):
     if not isinstance(markup,str) or len(markup.encode("utf-8")) > core.MAX_BYTES:
         raise core.TrackerError("HTML exceeds size limit")
@@ -40,8 +49,7 @@ def tree(markup):
         doc = html.fromstring(markup, parser=html.HTMLParser(no_network=True, recover=True))
     except (etree.ParserError, ValueError) as exc:
         raise core.TrackerError("Unparseable HTML") from exc
-    title = " ".join(doc.xpath("//title/text()")).lower()
-    if any(x in title for x in ("access denied", "verify you are human", "just a moment", "captcha", "request blocked", "security check", "robot check")):
+    if challenge(doc):
         raise core.TrackerError("Access challenge detected; source paused")
     return doc
 

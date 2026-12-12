@@ -1,6 +1,14 @@
+FROM node:22-slim AS ui
+WORKDIR /ui
+COPY dashboard-ui/package.json dashboard-ui/package-lock.json ./
+RUN npm ci
+COPY dashboard-ui/ ./
+RUN npm run build
+
 FROM python:3.12-slim
 WORKDIR /app
 RUN useradd --uid 10002 --create-home dashboard
 COPY dashboard/ /app/dashboard/
+COPY --from=ui /dashboard/dist /app/dashboard/dist
 USER dashboard
 CMD ["python","-u","/app/dashboard/server.py"]

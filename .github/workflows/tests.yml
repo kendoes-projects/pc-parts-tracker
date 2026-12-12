@@ -8,6 +8,13 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: dashboard-ui/package-lock.json
+      - run: npm ci && npm run build
+        working-directory: dashboard-ui
       - run: pip install -r requirements.txt
       - run: python -m unittest -v
       - run: python parts_v4.py once

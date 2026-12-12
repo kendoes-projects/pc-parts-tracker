@@ -1,6 +1,5 @@
 """Authenticated local administrator settings (single-container deployment only)."""
 import hashlib, json, re, threading
-from pathlib import Path
 import local_settings as ls
 import parts_v4 as tracker
 
@@ -23,10 +22,6 @@ def validate_cfg(cfg):
     if any(len(cfg[k])>1000 for k in ('sources','watches','queries')): raise ValueError('Too many configuration entries.')
     for s in cfg['sources']:
         if not isinstance(s,dict): raise ValueError('Invalid source.')
-        if s.get('type') in ('csv','json_feed') and s.get('path'):
-            path=Path(s['path'])
-            if path.is_absolute() or '..' in path.parts or not path.parts or path.parts[0]!='private-feeds':
-                raise ValueError('Local catalog paths must be inside private-feeds/.')
         if s.get('type') not in ('demo_csv','demo_html') and 'fixtures' in s: raise ValueError('Fixtures are for demo sources only.')
         if s.get('token_env') and s['token_env']!='PARTS_API_TOKEN': raise ValueError('Generic API tokens must use PARTS_API_TOKEN.')
         if s.get('type')=='keepa' and s.get('key_env','KEEPA_API_KEY')!='KEEPA_API_KEY': raise ValueError('Keepa key environment name is fixed.')

@@ -1,3 +1,4 @@
+import re
 import base64
 import json
 import tempfile
@@ -60,13 +61,16 @@ class DashboardTests(unittest.TestCase):
         try:
             with self.assertRaises(HTTPError) as exc: urlopen(base+"/api/overview",timeout=2)
             self.assertEqual(exc.exception.code,401)
-            for path in ("/","/app.js","/style.css","/api/overview","/api/history?source=demo-a&product_id=a-GPU&condition=new"):
+            asset=re.search(r'/assets/[^"]+\.js',(web.DIST/"index.html").read_text()).group(0)
+            for path in ("/",asset,"/api/overview","/api/history?source=demo-a&product_id=a-GPU&condition=new"):
                 with urlopen(Request(base+path,headers={"Authorization":auth}),timeout=2) as r:
                     self.assertEqual(r.status,200)
                     self.assertEqual(r.headers["Cache-Control"],"no-store")
                     self.assertTrue(r.read())
             with self.assertRaises(HTTPError) as exc: urlopen(Request(base+"/api/overview",headers={"Authorization":auth},data=b"{}"),timeout=2)
             self.assertEqual(exc.exception.code,405)
+            with self.assertRaises(HTTPError) as exc: urlopen(Request(base+"/assets/../server.py",headers={"Authorization":auth}),timeout=2)
+            self.assertEqual(exc.exception.code,404)
         finally:
             server.shutdown();server.server_close();thread.join(2)
 

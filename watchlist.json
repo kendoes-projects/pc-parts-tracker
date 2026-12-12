@@ -1,7 +1,0 @@
-{
-  "interval_minutes": 30,
-  "items": [
-    {"id":"demo-gpu","name":"RTX 5070 (demo)","source":"Offline demo","adapter":"demo_html","file":"demo/gpu.html","sku":"DEMO-GPU","target_price":500,"retention_days":365},
-    {"id":"demo-cpu","name":"Ryzen 7 9700X (demo)","source":"Offline demo","adapter":"demo_html","file":"demo/cpu.html","sku":"DEMO-CPU","target_price":270,"retention_days":365}
-  ]
-}

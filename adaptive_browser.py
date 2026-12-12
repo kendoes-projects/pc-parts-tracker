@@ -81,14 +81,6 @@ def needs_render(doc, p):
     except etree.XPathError as e: raise core.TrackerError("Invalid rendering marker") from e
 
 
-def blocked(doc):
-    # Explicit challenge/access signals are terminal; never use rendering to bypass.
-    title=" ".join(doc.xpath("//title/text()")).lower()
-    if any(x in title for x in ("access denied","verify you are human","just a moment","captcha","request blocked","security check","robot check","sign in","log in","login","too many requests")):
-        return True
-    return bool(doc.xpath("//input[@type='password'] | //iframe[contains(@src,'captcha')] | //*[@id='captcha' or @id='challenge-form']"))
-
-
 def render_snapshot(url, raw, source):
     """Run JS on the already approved HTTPS snapshot, with no direct page network.
     Only explicitly configured same-host text asset paths can use the HTTP client.
@@ -159,7 +151,7 @@ def render_snapshot(url, raw, source):
                     rendered=page.content()
                     if len(rendered.encode("utf-8"))>core.MAX_BYTES: raise core.TrackerError("Rendered DOM exceeds limit")
                     doc=hh.tree(rendered)
-                    if blocked(doc): raise core.TrackerError("Browser encountered access challenge; source paused")
+                    if hh.challenge(doc): raise core.TrackerError("Browser encountered access challenge; source paused")
                     return rendered,doc
                 finally: ctx.close()
             finally: browser.close()
@@ -179,7 +171,7 @@ class AdaptiveSession(hh.HTMLSession):
         start=time.monotonic()
         try:
             raw,doc=super().fetch(url)
-            if blocked(doc):
+            if hh.challenge(doc):
                 self.paused=True
                 core.COOLDOWNS[self.host]=time.monotonic()+3600
                 raise core.TrackerError("Access challenge detected; source paused")
@@ -208,7 +200,7 @@ class AdaptiveSession(hh.HTMLSession):
                 self.paused=True
                 core.COOLDOWNS[self.host]=time.monotonic()+3600
             raise
-        if blocked(value[1]):
+        if hh.challenge(value[1]):
             self.paused=True
             core.COOLDOWNS[self.host]=time.monotonic()+3600
             raise core.TrackerError("Browser access challenge; source paused")
@@ -266,11 +258,12 @@ class AdaptiveSession(hh.HTMLSession):
         return result
 
     def discovery_document(self,url,raw,doc,p):
+        start=time.monotonic()
         cards=doc.xpath(p["cards_xpath"])
         if cards or (p.get("empty_xpath") and doc.xpath(p["empty_xpath"])):
-            self.memory.record("discovery","xpath","success",time.monotonic())
+            self.memory.record("discovery","xpath","success",start)
             return doc
-        self.memory.record("discovery","xpath","incomplete",time.monotonic())
+        self.memory.record("discovery","xpath","incomplete",start)
         if not needs_render(doc,profile(self.s,"discovery")): return doc
         start=time.monotonic()
         try:

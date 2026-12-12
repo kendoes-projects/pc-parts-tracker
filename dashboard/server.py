@@ -13,10 +13,23 @@ from urllib.parse import urlsplit, parse_qs
 ROOT = Path(__file__).resolve().parent
 DB = Path(os.getenv("TRACKER_DB", "/data/prices-v4.sqlite3"))
 CONFIG = Path(os.getenv("TRACKER_CONFIG", "/app/config-v4.json"))
-STATIC = {"/": ("index.html", "text/html; charset=utf-8"),
-          "/app.js": ("app.js", "text/javascript; charset=utf-8"),
-          "/editor.js": ("editor.js", "text/javascript; charset=utf-8"),
-          "/style.css": ("style.css", "text/css; charset=utf-8")}
+DIST = (ROOT / "dist").resolve()  # built by dashboard-ui (npm run build)
+TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8",
+         ".svg": "image/svg+xml", ".woff2": "font/woff2", ".png": "image/png"}
+
+
+def static_file(path):
+    """Return (file, content type) for "/" and /assets/* inside DIST, else None."""
+    if path == "/":
+        rel = "index.html"
+    elif path.startswith("/assets/"):
+        rel = path[1:]
+    else:
+        return None
+    target = (DIST / rel).resolve()
+    if not target.is_relative_to(DIST) or not target.is_file():
+        return None
+    return target, TYPES.get(target.suffix, "application/octet-stream")
 
 
 def connect():
@@ -81,6 +94,8 @@ def history(query):
 
 
 class Handler(BaseHTTPRequestHandler):
+    timeout = 10  # Drop idle connections so a silent client cannot hold a thread.
+
     def log_message(self, fmt, *args):
         # No auth headers, query strings or product URLs in access logs.
         pass
@@ -93,7 +108,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("X-Frame-Options", "DENY")
         self.send_header("Referrer-Policy", "no-referrer")
-        self.send_header("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'")
+        self.send_header("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; frame-ancestors 'none'; form-action 'none'")
         if extra:
             for k, v in extra.items():
                 self.send_header(k, v)
@@ -114,9 +129,9 @@ class Handler(BaseHTTPRequestHandler):
             return
         url = urlsplit(self.path)
         try:
-            if url.path in STATIC:
-                name, kind = STATIC[url.path]
-                self.respond(200, (ROOT / name).read_bytes(), kind)
+            hit = static_file(url.path)
+            if hit:
+                self.respond(200, hit[0].read_bytes(), hit[1])
             elif url.path == "/api/overview":
                 self.json(200, overview())
             elif url.path == "/api/settings" and getattr(self.server,"editable",False):

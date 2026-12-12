@@ -1,17 +1,10 @@
 """Local computer parts tracker. Python 3.10+, standard library only."""
-import argparse
-import csv
 import datetime as dt
 import email.utils
-import html
 import gzip
-import io
 from html.parser import HTMLParser
 import json
-import logging
 import os
-from pathlib import Path
-import sqlite3
 import time
 from decimal import Decimal, InvalidOperation
 from urllib.error import HTTPError, URLError
@@ -19,7 +12,6 @@ from urllib.parse import urlsplit, urlunsplit
 from urllib.request import Request, build_opener, HTTPRedirectHandler
 from urllib.robotparser import RobotFileParser
 
-LOG = logging.getLogger("parts")
 AGENT = "LocalPartsTracker/1.0"
 MAX_BYTES = 5 * 1024 * 1024
 UTC = dt.timezone.utc
@@ -226,158 +218,6 @@ def fetch(item, base):
     raise TrackerError("Unknown adapter")
 
 
-def load_config(path):
-    config = json.loads(path.read_text(encoding="utf-8"))
-    interval = config.get("interval_minutes", 30)
-    if not isinstance(interval, int) or interval < 15:
-        raise TrackerError("interval_minutes must be an integer >= 15")
-    ids = set()
-    for item in config["items"]:
-        if not item["id"] or item["id"] in ids:
-            raise TrackerError("Every watch item needs a unique, stable ID")
-        ids.add(item["id"])
-        if item["adapter"] not in ("demo_html", "jsonld", "json_api"):
-            raise TrackerError("Unsupported adapter")
-        if item["adapter"] != "demo_html" and item.get("authorized") is not True:
-            raise TrackerError("Live source requires explicit authorization confirmation")
-        retention = item.get("retention_days")
-        if not isinstance(retention, int) or retention < 1:
-            raise TrackerError("Set retention_days >= 1 according to source permission")
-        cents(item["target_price"])
-    return config
-
-
-def connect(path):
-    path.parent.mkdir(parents=True, exist_ok=True)
-    db = sqlite3.connect(path)
-    db.execute("""CREATE TABLE IF NOT EXISTS observations (
-        id INTEGER PRIMARY KEY, watch_id TEXT NOT NULL, name TEXT NOT NULL,
-        source TEXT NOT NULL, checked_at TEXT NOT NULL, price_cents INTEGER NOT NULL,
-        availability TEXT NOT NULL, url TEXT NOT NULL)""")
-    db.execute("CREATE INDEX IF NOT EXISTS watch_time ON observations(watch_id, checked_at, id)")
-    return db
-
-
 def money(amount):
     return f"${Decimal(amount) / 100:,.2f}"
 
-
-def record(db, item, value, now):
-    amount, availability = value
-    previous = db.execute("SELECT price_cents, availability FROM observations WHERE watch_id=? ORDER BY checked_at DESC,id DESC LIMIT 1", (item["id"],)).fetchone()
-    db.execute("INSERT INTO observations(watch_id,name,source,checked_at,price_cents,availability,url) VALUES (?,?,?,?,?,?,?)",
-               (item["id"], item["name"], item["source"], now.isoformat(), amount, availability, item.get("product_url", item.get("url", "") if item["adapter"] == "jsonld" else "")))
-    target = cents(item["target_price"])
-    alerts = []
-    if availability == "in_stock":
-        if previous is None or previous[1] != "in_stock":
-            if previous is not None:
-                alerts.append("BACK IN STOCK")
-            if amount <= target:
-                alerts.append("TARGET MET")
-        else:
-            if amount < previous[0]:
-                alerts.append(f"PRICE DROP {money(previous[0] - amount)}")
-            if previous[0] > target >= amount:
-                alerts.append("TARGET MET")
-    return alerts
-
-
-def prune(db, items, now):
-    # Remove observations for removed sources as well as expired records.
-    ids = [item["id"] for item in items]
-    if ids:
-        db.execute("DELETE FROM observations WHERE watch_id NOT IN (" + ",".join("?" for _ in ids) + ")", ids)
-    else:
-        db.execute("DELETE FROM observations")
-    for item in items:
-        cutoff = (now - dt.timedelta(days=item["retention_days"])).isoformat()
-        db.execute("DELETE FROM observations WHERE watch_id=? AND checked_at < ?", (item["id"], cutoff))
-    db.commit()
-
-
-def report(db, items, failures, folder):
-    folder.mkdir(parents=True, exist_ok=True)
-    records = db.execute("SELECT watch_id,name,source,checked_at,price_cents,availability,url FROM observations ORDER BY checked_at DESC,id DESC").fetchall()
-    # CSV is regenerated, so deleted/expired observations are not retained here.
-    with (folder / "history.csv").open("w", newline="", encoding="utf-8") as stream:
-        writer = csv.writer(stream)
-        writer.writerow(["watch_id","name","source","checked_at_utc","price_usd","availability","url"])
-        for row in records:
-            writer.writerow([*row[:4], f"{Decimal(row[4])/100:.2f}", *row[5:]])
-    esc = lambda value: html.escape(str(value), quote=True)
-    def link(url):
-        return f'<a href="{esc(url)}">Product</a>' if urlsplit(url).scheme == "https" else ""
-    rows = []
-    for item in items:
-        data = [r for r in records if r[0] == item["id"]]
-        latest = data[0] if data else None
-        status = "Check failed; last known value" if item["id"] in failures else "Checked"
-        if latest is None:
-            status = "No observation"
-        rows.append("<tr>" + "".join(f"<td>{v}</td>" for v in [
-            esc(item["name"]), esc(item["source"]), money(latest[4]) if latest else "—",
-            esc(latest[5]) if latest else "—", money(cents(item["target_price"])),
-            money(min(r[4] for r in data)) if data else "—", esc(latest[3]) if latest else "—",
-            esc(status), link(latest[6]) if latest else ""]) + "</tr>")
-    hist = "".join("<tr>" + "".join(f"<td>{v}</td>" for v in [esc(r[1]),esc(r[2]),esc(r[3]),money(r[4]),esc(r[5])]) + "</tr>" for r in records[:200])
-    document = """<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Local Parts Tracker</title><style>body{font:16px system-ui;background:#101820;color:#e7edf3;max-width:1250px;margin:30px auto;padding:0 16px}h1{margin-bottom:5px}a{color:#7fd3ff}.scroll{overflow:auto;border:1px solid #34475a;border-radius:10px}table{border-collapse:collapse;width:100%;white-space:nowrap}td,th{padding:12px;text-align:left;border-bottom:1px solid #34475a}th{background:#202e3b;color:#a9c4db}small,p{color:#afbccb}</style>
-<h1>Local Parts Tracker</h1><p>Local snapshot • USD before shipping and tax • timestamps in UTC • refresh this file after each poll</p>
-<h2>Watchlist</h2><div class="scroll"><table><thead><tr><th>Part</th><th>Source</th><th>Price</th><th>Availability</th><th>Target</th><th>Observed low</th><th>Checked UTC</th><th>Status</th><th>Link</th></tr></thead><tbody>""" + "".join(rows) + """</tbody></table></div>
-<h2>Recent observations</h2><p>Latest 200; <a href="history.csv">export all retained observations as CSV</a>. Demo data is fictional.</p>
-<div class="scroll"><table><thead><tr><th>Part</th><th>Source</th><th>Checked UTC</th><th>Price</th><th>Availability</th></tr></thead><tbody>""" + hist + "</tbody></table></div></html>"
-    (folder / "dashboard.html").write_text(document, encoding="utf-8")
-
-
-def run_cycle(db, config, base, folder):
-    items = config["items"]
-    now = dt.datetime.now(UTC)
-    prune(db, items, now)
-    failures = set()
-    for item in items:
-        try:
-            value = fetch(item, base)
-            alerts = record(db, item, value, dt.datetime.now(UTC))
-            db.commit()
-            LOG.info("%s | %s | %s | %s", item["name"], item["source"], money(value[0]), value[1])
-            for message in alerts:
-                LOG.warning("ALERT: %s | %s", item["name"], message)
-        except HTTPError as exc:
-            failures.add(item["id"])
-            LOG.warning("%s: HTTP %s (no fabricated price)", item["name"], exc.code)
-        except (TrackerError, OSError, ValueError, KeyError, IndexError, TypeError) as exc:
-            failures.add(item["id"])
-            # No raw URLs, response bodies or credentials in logs.
-            LOG.warning("%s: %s", item["name"], str(exc) if isinstance(exc, TrackerError) else type(exc).__name__)
-    report(db, items, failures, folder)
-    return len(failures)
-
-
-def main():
-    args = argparse.ArgumentParser(description=__doc__)
-    args.add_argument("--config", type=Path, default=Path("watchlist.json"))
-    args.add_argument("--data", type=Path, default=Path("data"))
-    args.add_argument("--watch", action="store_true", help="Poll continuously; default is one cycle")
-    opts = args.parse_args()
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
-    db = connect(opts.data / "prices.sqlite3")
-    try:
-        while True:
-            config = load_config(opts.config)
-            failures = run_cycle(db, config, opts.config.resolve().parent, opts.data)
-            if not opts.watch:
-                return 1 if failures else 0
-            time.sleep(config["interval_minutes"] * 60)
-    except KeyboardInterrupt:
-        LOG.info("Stopped")
-        return 0
-    except (TrackerError, OSError, ValueError, KeyError) as exc:
-        LOG.error("Configuration error: %s", str(exc) if isinstance(exc, TrackerError) else type(exc).__name__)
-        return 2
-    finally:
-        db.close()
-
-
-if __name__ == "__main__":
-    raise SystemExit(main())

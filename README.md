@@ -19,7 +19,7 @@ In Docker: copy .env.example to .env, create private-feeds, then run
 `docker compose up -d --build`. Default Docker is static/API/feed only.
 The watcher runs every 30 minutes, discovery every six hours; edit config to change
 the intervals. The report is a local HTML file, not a running web service.
-Keep the host awake. SQLite retains price history independently from v3.
+Keep the host awake. SQLite retains price history.
 
 ## Adaptive behavior
 
@@ -52,8 +52,8 @@ py -3 -m playwright install chromium
 ```
 
 Copy config-v4.json to config-local.json, remove demo watches and disable demo
-sources as desired. Configure the exact permitted HTML host and XPath selectors
-following README-v3.md. The example.com source is only a template. After
+sources as desired. Configure the exact permitted HTML host and XPath selectors.
+The example.com source is only a template. After
 verifying collection, history retention and browser-rendering permission, enable
 the source, set the permission flags, and configure its browser object:
 
@@ -117,7 +117,7 @@ built or benchmarked in the development environment.
 All nine hardware categories, exact URL/SKU watches, historical price and
 availability tracking, verified identifier comparisons, local alerts, paginated
 discovery, and the existing Keepa/eBay/API/CSV/JSON adapter implementations
-remain available. See README-v3.md and README-v2.md for source configuration.
+remain available.
 Use v4 names in commands and config. No API credentials, private feed data,
 or real retailer HTML selectors are included.
 

@@ -12,3 +12,6 @@ private-unraid
 retailer-credentials.json
 scan-request.json
 scan-status.json
+
+dashboard-ui/node_modules
+dashboard/dist

@@ -6,6 +6,7 @@ import time
 import unittest
 from unittest.mock import Mock, patch
 from urllib.error import HTTPError
+from lxml import html as lh
 import adaptive_browser as a
 import hybrid_html as h
 import parts_v4 as v
@@ -34,7 +35,8 @@ class AdaptiveTests(unittest.TestCase):
     def tearDown(self):
         self.cool.stop();self.db.close();self.tmp.cleanup()
     def static(self,html=STATIC):
-        return patch.object(h.HTMLSession,"fetch",return_value=(html,h.tree(html)))
+        # Parse without tree(): the adaptive layer must apply its own challenge check.
+        return patch.object(h.HTMLSession,"fetch",return_value=(html,lh.fromstring(html)))
     def test_html_success_does_not_render(self):
         with self.static(RENDERED):
             self.assertEqual(self.session.exact(URL,"GPUs","GPU-H")["price"],"489.00")
@@ -49,9 +51,15 @@ class AdaptiveTests(unittest.TestCase):
             self.session.exact(URL,"GPUs")
         self.render.assert_not_called()
     def test_access_denial_no_browser(self):
-        with self.static("<title>Sign in</title><div id='product-app'></div>"),self.assertRaises(core.TrackerError):
+        with self.static("<title>Access denied</title><div id='product-app'></div>"),self.assertRaises(core.TrackerError):
             self.session.exact(URL,"GPUs")
         self.render.assert_not_called()
+        self.assertTrue(self.session.paused)
+    def test_login_form_is_not_a_block(self):
+        with self.static("<title>Log in</title><input type='password'>"),self.assertRaises(a.Incomplete):
+            self.session.exact(URL,"GPUs")
+        self.render.assert_not_called()
+        self.assertFalse(self.session.paused)
     def test_http_429_no_browser(self):
         with patch.object(h.HTMLSession,"fetch",side_effect=HTTPError(URL,429,"rate limit",{},None)),self.assertRaises(HTTPError):
             self.session.exact(URL,"GPUs")
@@ -99,5 +107,20 @@ class AdaptiveTests(unittest.TestCase):
         v.report(self.db,CFG,Path(self.tmp.name),[])
         self.assertIn("Adaptive collection statistics",(Path(self.tmp.name)/"dashboard-v4.html").read_text())
         self.assertEqual(self.db.execute("SELECT COUNT(DISTINCT query_id) FROM discovery_hits").fetchone()[0],9)
+
+class FeedTests(unittest.TestCase):
+    def test_non_object_row_is_skipped(self):
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d)/"private-feeds").mkdir()
+            row={"id":"1","title":"GPU","price":"10","currency":"USD","category":"GPUs"}
+            (Path(d)/"private-feeds/f.json").write_text(json.dumps([row,"oops"]))
+            offers=v.feed({"id":"f","type":"json_feed","path":"private-feeds/f.json"},Path(d))
+            self.assertEqual([o.id for o in offers],["1"])
+    def test_feed_path_must_stay_in_private_feeds(self):
+        cfg={"sources":[{"id":"f","type":"json_feed","path":"/etc/hostname","retention_hours":24}],"watches":[],"queries":[]}
+        with self.assertRaises(core.TrackerError): v.validate(cfg)
+    def test_missing_feed_names_its_source(self):
+        with self.assertRaisesRegex(core.TrackerError,"f did not load"):
+            v.collect_watch({"id":"f","type":"json_feed"},{"product_id":"1","category":"GPUs"},BASE,{})
 
 if __name__=="__main__": unittest.main()

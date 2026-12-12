@@ -1,5 +1,5 @@
 """PC Parts Tracker v4: exact watchlists and keyword discovery. Python 3.10+."""
-from dataclasses import dataclass, asdict
+from dataclasses import dataclass
 import argparse
 import base64
 import csv
@@ -14,7 +14,6 @@ import re
 import sqlite3
 import time
 from urllib.parse import urlencode, quote, urlsplit
-from urllib.error import HTTPError
 import tracker as core
 import hybrid_html as hh
 import adaptive_browser as adaptive
@@ -26,6 +25,8 @@ CATEGORIES = ("GPUs", "CPUs", "RAM", "Storage", "Motherboards", "Cooling",
 CONDITIONS = ("new", "used", "refurbished", "open_box", "unknown")
 TYPES = ("demo_csv", "csv", "json_feed", "keepa", "ebay", "jsonld", "json_api") + hh.HTML_TYPES
 KEEPA_EPOCH = 21564000
+# Keepa offers stamped on or after this date are flagged shipping_included; the reason is unknown, confirm with Keepa before changing.
+KEEPA_SHIPPING_FLAG_FROM = dt.datetime(2026, 2, 23, tzinfo=dt.timezone.utc)
 UTC = dt.timezone.utc
 TOKEN_CACHE = {}
 
@@ -51,7 +52,7 @@ def words(text):
 def gtin14(value):
     """Validate actual UPC/EAN/GTIN check digit, normalize to GTIN-14."""
     x = str(value or "").strip()
-    if len(x) not in (8, 12, 13, 14) or not x.isdigit() or set(x) == {"0"}:
+    if len(x) not in (8, 12, 13, 14) or not (x.isascii() and x.isdigit()) or set(x) == {"0"}:
         return ""
     n = x.zfill(14)
     check = sum(int(d) * (3 if i % 2 == 0 else 1) for i, d in enumerate(reversed(n[:-1])))
@@ -157,7 +158,7 @@ def keepa_offer(product, s, category, cond="new"):
                  current if current >= 0 else None,
                  "in_stock" if current >= 0 else "out_of_stock" if current == -1 else "unknown",
                  "https://www.amazon.com/dp/" + asin, next(iter(codes)) if len(codes) == 1 else "",
-                 iso(stamp), stamp >= dt.datetime(2026,2,23,tzinfo=UTC))
+                 iso(stamp), stamp >= KEEPA_SHIPPING_FLAG_FROM)
 
 
 def ebay_token(s):
@@ -229,7 +230,7 @@ def feed(s, base):
                     except (KeyError, IndexError, TypeError, ValueError): pass
                 row = mapped
             offers.append(normalize(row,s))
-        except (core.TrackerError, KeyError, ValueError, TypeError):
+        except (core.TrackerError, AttributeError, KeyError, ValueError, TypeError):
             LOG.warning("%s: skipped malformed feed row %d", s["id"], i + 1)
     keys=set(); conflicts=set()
     for o in offers:
@@ -240,17 +241,22 @@ def feed(s, base):
     return [o for o in offers if o.key not in conflicts]
 
 
+def loaded(feeds, s):
+    if s["id"] not in feeds: raise core.TrackerError(s["id"] + " did not load; see its source error")
+    return feeds[s["id"]]
+
+
 def collect_watch(s, w, base, feeds):
     typ = s["type"]
     ident, cat, cond = w["product_id"], w["category"], w.get("condition","new")
     if typ in hh.HTML_TYPES:
-        row=feeds[s["id"]].exact(w.get("url") or ident,cat,w.get("sku"))
+        row=loaded(feeds,s).exact(w.get("url") or ident,cat,w.get("sku"))
         o=normalize(row,s,cat)
         if o.id!=ident or o.condition!=cond:
             raise core.TrackerError("HTML watch identity or condition mismatch")
         return o
     if typ in ("csv","demo_csv","json_feed"):
-        return next((x for x in feeds[s["id"]] if x.id == ident and x.condition == cond), None)
+        return next((x for x in loaded(feeds,s) if x.id == ident and x.condition == cond), None)
     if typ == "keepa":
         if not re.fullmatch(r"[A-Z0-9]{10}", ident):
             raise core.TrackerError("Supply an exact Amazon ASIN")
@@ -285,9 +291,9 @@ def matches(offer, q):
 def discover(s,q,feeds):
     typ = s["type"]
     if typ in ("csv","demo_csv","json_feed"):
-        records = feeds[s["id"]]
+        records = loaded(feeds,s)
     elif typ in hh.HTML_TYPES:
-        records=[normalize(row,s,q["category"]) for row in feeds[s["id"]].search(q)]
+        records=[normalize(row,s,q["category"]) for row in loaded(feeds,s).search(q)]
     elif typ == "keepa":
         records=[]
         for term in q["terms"][:1]:
@@ -314,6 +320,10 @@ def validate(cfg):
         if not s.get("id") or s["id"] in sources or s["type"] not in TYPES:
             raise core.TrackerError("Invalid/duplicate source ID or type")
         sources[s["id"]] = s
+        if s["type"] in ("csv","json_feed") and s.get("path"):
+            path=Path(s["path"])
+            if path.is_absolute() or ".." in path.parts or path.parts[:1]!=("private-feeds",):
+                raise core.TrackerError("Local feed paths must be inside private-feeds/: " + s["id"])
         if s.get("enabled",False) and s["type"] not in ("demo_csv","demo_html"):
             if s.get("authorized") is not True or s.get("history_authorized") is not True:
                 raise core.TrackerError("Live source requires collection AND retention permission: " + s["id"])
@@ -484,8 +494,12 @@ def cycle(db,cfg,base,do_watch=True,do_discovery=True):
                 o=None
             if s["type"] not in hh.HTML_TYPES and s["type"]!="demo_csv":
                 adaptive.Memory(db,s["id"]).record("product","feed" if s["type"] in ("csv","json_feed") else "api" if s["type"] in ("keepa","ebay","json_api") else "https","success" if o is not None else "failure",started)
-            process_watch(db,w,o)
-        db.commit()
+            try:
+                process_watch(db,w,o)
+                db.commit()
+            except sqlite3.Error as exc:
+                db.rollback()
+                errors.append(w["id"]+": database error "+type(exc).__name__)
     if do_discovery:
         exact_html_keys={(w["source"],w["product_id"],w.get("condition","new")) for w in cfg["watches"] if sources[w["source"]]["type"] in hh.HTML_TYPES}
         for q in cfg["queries"]:
@@ -593,41 +607,9 @@ def main():
     sub=parser.add_subparsers(dest="command")
     sub.add_parser("once")
     sub.add_parser("watch")
-    add=sub.add_parser("add-watch",help="Add exact source listing ID to watchlist")
-    for flag in ("id","name","source","category","target-price"):
-        add.add_argument("--"+flag,required=True)
-    add.add_argument("--product-id")
-    add.add_argument("--condition",choices=CONDITIONS,default="new")
-    add.add_argument("--url")
-    add.add_argument("--sku")
-    add.add_argument("--gtin")
     args=parser.parse_args()
     logging.basicConfig(level=logging.INFO,format="%(asctime)s %(levelname)s %(message)s")
     cfg=json.loads(args.config.read_text(encoding="utf-8"))
-    if args.command=="add-watch":
-        w={k:getattr(args,k) for k in ("id","name","source","product_id","category","target_price","condition")}
-        if not w["product_id"]:
-            source=next((s for s in cfg["sources"] if s["id"]==w["source"]),None)
-            if source and source["type"]=="keepa" and args.url:
-                p=urlsplit(args.url)
-                m=re.search(r"/(?:dp|gp/product)/([A-Z0-9]{10})(?:/|$)",p.path)
-                if p.hostname in ("amazon.com","www.amazon.com") and m:
-                    w["product_id"]=m.group(1)
-            elif source and source["type"] in hh.HTML_TYPES and args.url:
-                w["product_id"]=hh.clean_url(args.url,hh.origin(source["origin"]))
-            elif source and source["type"] in ("jsonld","json_api") and args.url:
-                w["product_id"]=w["id"]
-            if not w["product_id"]:
-                raise core.TrackerError("Provide --product-id or a supported exact product URL")
-        for k in ("url","sku","gtin"):
-            if getattr(args,k): w[k]=getattr(args,k)
-        cfg["watches"].append(w)
-        validate(cfg)
-        tmp=args.config.with_suffix(".tmp")
-        tmp.write_text(json.dumps(cfg,indent=2)+"\n",encoding="utf-8")
-        tmp.replace(args.config)
-        print("Watch saved:",w["id"])
-        return 0
     validate(cfg)
     db=connect(args.data/"prices-v4.sqlite3")
     next_watch=next_discovery=0
@@ -661,7 +643,10 @@ def main():
             last_request=max(last_request,request)
             if managed: local_settings.atomic_json(args.data/"scan-status.json",{"state":"running","started_at":iso(),"request":last_request})
             errors=cycle(db,cfg,args.source_base.resolve() if args.source_base else args.config.resolve().parent,dw,dd)
-            report(db,cfg,args.data,errors)
+            try: report(db,cfg,args.data,errors)
+            except (OSError, sqlite3.Error) as exc:
+                errors.append("report: "+type(exc).__name__)
+                LOG.warning("Report failed: %s",type(exc).__name__)
             if managed: local_settings.atomic_json(args.data/"scan-status.json",{"state":"complete","finished_at":iso(),"errors":len(errors),"request":last_request})
             print("Report:",args.data/"dashboard-v4.html",flush=True)
             if args.command!="watch": return 1 if errors else 0
